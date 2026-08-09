@@ -1,11 +1,20 @@
+import { Button, GovBanner } from "@trussworks/react-uswds";
 import { useEffect, useState } from "react";
-import { fetchAppConfig, fetchCases, type CaseSummary } from "./api";
+import {
+  fetchAppConfig,
+  fetchAuthMe,
+  fetchCases,
+  logout,
+  type AuthUser,
+  type CaseSummary,
+} from "./api";
 import AuditHistory from "./components/AuditHistory";
+import AuthBar from "./components/AuthBar";
 import BatchMonitor from "./components/BatchMonitor";
 import CaseDetail from "./components/CaseDetail";
 import ReviewQueue from "./components/ReviewQueue";
 import UploadPanel from "./components/UploadPanel";
-import { formatLabel, statusTone } from "./format";
+import { formatLabel } from "./format";
 
 type Tab = "queue" | "upload" | "activity";
 
@@ -25,6 +34,9 @@ export default function App() {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [reviewTokenRequired, setReviewTokenRequired] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("queue");
   const [uploadedCaseId, setUploadedCaseId] = useState<string | null>(null);
   const [uploadedBatchId, setUploadedBatchId] = useState<string | null>(null);
@@ -45,10 +57,34 @@ export default function App() {
   }
 
   useEffect(() => {
-    refreshCases(statusFilter);
-  }, [statusFilter]);
+    let cancelled = false;
+    Promise.all([fetchAppConfig(), fetchAuthMe()])
+      .then(([config, me]) => {
+        if (cancelled) return;
+        setReviewTokenRequired(config.review_token_required && !config.auth_required);
+        setAuthRequired(config.auth_required);
+        setAuthUser(me.user);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAuthLoading(false);
+        setAuthRequired(false);
+        setAuthUser(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (authRequired && !authUser) return;
+    void refreshCases(statusFilter);
+  }, [statusFilter, authLoading, authRequired, authUser]);
+
+  useEffect(() => {
+    if (authLoading || (authRequired && !authUser)) return;
     const activeCaseCount = (counts.queued ?? 0) + (counts.processing ?? 0);
     if (activeCaseCount === 0) return;
 
@@ -56,13 +92,15 @@ export default function App() {
       void refreshCases(statusFilter);
     }, 3000);
     return () => window.clearInterval(intervalId);
-  }, [counts.queued, counts.processing, statusFilter]);
+  }, [counts.queued, counts.processing, statusFilter, authLoading, authRequired, authUser]);
 
-  useEffect(() => {
-    fetchAppConfig()
-      .then((config) => setReviewTokenRequired(config.review_token_required))
-      .catch(() => setReviewTokenRequired(false));
-  }, []);
+  async function handleLogout() {
+    await logout();
+    setAuthUser(null);
+    setCases([]);
+    setCounts({});
+    setSelectedCaseId(null);
+  }
 
   function toggleStatusFilter(status: string) {
     const nextStatus = statusFilter === status ? null : status;
@@ -118,75 +156,109 @@ export default function App() {
     }
   }
 
-  const content =
-    tab === "queue" ? (
-      <>
-        <StatusStrip counts={counts} statusFilter={statusFilter} onToggle={toggleStatusFilter} />
-        <div className="app-shell">
-          <ReviewQueue
-            cases={cases}
-            statusFilter={statusFilter}
-            selectedCaseId={selectedCaseId}
-            onSelect={(caseId) => {
-              setSelectedCaseId(caseId);
-              setUploadedCaseId(null);
-            }}
-          />
-          <CaseDetail
-            caseId={selectedCaseId}
-            onDecisionRecorded={refreshCases}
-            reviewTokenRequired={reviewTokenRequired}
-            uploadNotice={
-              selectedCaseId && selectedCaseId === uploadedCaseId
-                ? "New upload opened for automatic verification"
-                : null
-            }
-          />
-        </div>
-      </>
-    ) : tab === "upload" ? (
-      <div className="tool-stack">
-        <UploadPanel
-          completedBatchId={completedBatchId}
-          onUploaded={refreshCases}
-          onCaseUploaded={openUploadedCase}
-          onBatchUploaded={openUploadedBatch}
-          onReviewBatch={reviewUploadedBatch}
+  const lockedOut = authRequired && !authUser;
+
+  const content = lockedOut ? (
+    <AuthBar
+      user={null}
+      authRequired={authRequired}
+      loading={authLoading}
+      onLogout={() => void handleLogout()}
+    />
+  ) : tab === "queue" ? (
+    <>
+      <StatusStrip counts={counts} statusFilter={statusFilter} onToggle={toggleStatusFilter} />
+      <div className="app-shell">
+        <ReviewQueue
+          cases={cases}
+          statusFilter={statusFilter}
+          selectedCaseId={selectedCaseId}
+          onSelect={(caseId) => {
+            setSelectedCaseId(caseId);
+            setUploadedCaseId(null);
+          }}
         />
-        <BatchMonitor
-          highlightedBatchId={uploadedBatchId}
-          refreshKey={batchRefreshKey}
-          onHighlightedBatchComplete={setCompletedBatchId}
-          onReviewBatch={reviewUploadedBatch}
+        <CaseDetail
+          caseId={selectedCaseId}
+          onDecisionRecorded={refreshCases}
+          reviewTokenRequired={reviewTokenRequired}
+          uploadNotice={
+            selectedCaseId && selectedCaseId === uploadedCaseId
+              ? "New upload opened for automatic verification"
+              : null
+          }
         />
       </div>
-    ) : (
+    </>
+  ) : tab === "upload" ? (
+    <div className="tool-stack">
+      <UploadPanel
+        completedBatchId={completedBatchId}
+        onUploaded={refreshCases}
+        onCaseUploaded={openUploadedCase}
+        onBatchUploaded={openUploadedBatch}
+        onReviewBatch={reviewUploadedBatch}
+      />
+      <BatchMonitor
+        highlightedBatchId={uploadedBatchId}
+        refreshKey={batchRefreshKey}
+        onHighlightedBatchComplete={setCompletedBatchId}
+        onReviewBatch={reviewUploadedBatch}
+      />
+    </div>
+  ) : (
+    <div className="activity-pane">
       <AuditHistory onOpenCase={openCaseFromActivity} onOpenBatch={openBatchFromActivity} />
-    );
+    </div>
+  );
 
   return (
-    <main className="app-root">
+    <div className="app-root">
+      <a className="usa-skipnav" href="#main-content">
+        Skip to main content
+      </a>
+      <GovBanner />
       <header className="app-header">
         <div className="app-header-inner">
-          <a className="app-brand" href="https://label.af5.org/">
+          <a className="app-brand" href="/">
             <img alt="" className="app-logo" src="/logo.png" />
             <span>Alcohol Label Verifier</span>
           </a>
-          <nav className="tab-bar" aria-label="Primary views">
-            {(["queue", "upload", "activity"] as Tab[]).map((item) => (
-              <button
-                className={tab === item ? "is-active" : ""}
-                key={item}
-                onClick={() => selectTab(item)}
-              >
-                {tabLabel(item)}
-              </button>
-            ))}
-          </nav>
+          {!lockedOut ? (
+            <div className="app-header-actions">
+              <nav className="usa-nav" aria-label="Primary navigation">
+                <ul className="usa-nav__primary">
+                  {(["queue", "upload", "activity"] as Tab[]).map((item) => (
+                    <li className="usa-nav__primary-item" key={item}>
+                      <button
+                        type="button"
+                        className={
+                          tab === item ? "usa-nav__link usa-current" : "usa-nav__link"
+                        }
+                        aria-current={tab === item ? "page" : undefined}
+                        onClick={() => selectTab(item)}
+                      >
+                        <span>{tabLabel(item)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <AuthBar
+                user={authUser}
+                authRequired={authRequired}
+                loading={authLoading}
+                inverse
+                onLogout={() => void handleLogout()}
+              />
+            </div>
+          ) : null}
         </div>
       </header>
-      {content}
-    </main>
+      <main className="app-main" id="main-content">
+        <div className="app-frame">{content}</div>
+      </main>
+    </div>
   );
 }
 
@@ -208,17 +280,18 @@ function StatusStrip({
   return (
     <div className="status-strip" aria-label="Queue status filters">
       {queueStatusFilters.map((status) => (
-        <button
-          className={`status-pill ${statusFilter === status ? "is-selected" : ""}`}
-          data-tone={statusTone(status)}
+        <Button
           key={status}
+          type="button"
+          className={`status-pill font-sans-2xs${statusFilter === status ? " is-selected" : ""}`}
+          outline={statusFilter !== status}
           aria-pressed={statusFilter === status}
           title={`Filter ${formatLabel(status)} cases`}
           onClick={() => onToggle(status)}
         >
           <span>{formatLabel(status)}</span>
           <strong>{counts[status] ?? 0}</strong>
-        </button>
+        </Button>
       ))}
     </div>
   );

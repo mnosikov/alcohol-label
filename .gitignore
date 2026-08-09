@@ -32,3 +32,8 @@ __pycache__/
 tmp/
 .tmp/
 .cache/
+data/
+frontend/public/uswds/
+graphify-out/
+local-dev.db
+.cursor/

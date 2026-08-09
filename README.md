@@ -11,16 +11,16 @@ Alcohol Label Verifier is a production-shaped prototype for TTB-style label revi
 - Runs a four-layer verification path: deterministic rules, local OCR, optional vision provider, and human review.
 - Persists field-level evidence, provider usage, tier events, human decisions, and audit events.
 - Serves an operational React review console, not a marketing landing page.
-- Deploys as one Docker image with `api` and `worker` roles behind the VPS Traefik edge.
+- Deploys toward Azure App Service + Azure SQL (free sandbox: F1 API + local worker). See [docs/azure-free-sandbox.md](docs/azure-free-sandbox.md). Legacy VPS/Traefik path is archived under [docs/archive/vps/](docs/archive/vps/).
 
 ## Repository Layout
 
 ```text
 backend/      FastAPI API, worker, pipeline, evals, and backend tests
 frontend/     React reviewer console
-scripts/      VPS deploy and smoke-test scripts
-docs/         Reviewer walkthrough, architecture, evals, performance, and ops notes
-.github/      GitHub Actions CI and manual VPS deploy workflow
+scripts/      Azure + legacy VPS deploy/smoke scripts
+docs/         Walkthrough, architecture, Azure sandbox checklist, archived VPS notes
+.github/      GitHub Actions CI and Azure/VPS deploy workflows
 ```
 
 Start with [docs/reviewer-walkthrough.md](docs/reviewer-walkthrough.md) for the live demo path,
@@ -72,7 +72,8 @@ Setup:
 python3.12 -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-npm --prefix frontend ci
+corepack enable && corepack prepare pnpm@latest --activate
+pnpm --dir frontend install
 cp .env.example .env
 ```
 
@@ -82,7 +83,9 @@ Run checks:
 pytest backend/tests -q
 python -m backend.app.evals.golden
 ruff check backend
-npm --prefix frontend run build
+pnpm --dir frontend lint
+pnpm --dir frontend test
+pnpm --dir frontend build
 ```
 
 Run with Docker:
@@ -148,6 +151,8 @@ Important environment variables:
 
 ```text
 DATABASE_URL=postgresql+psycopg://label:label@postgres:5432/label
+# Azure SQL example:
+# DATABASE_URL=mssql+pyodbc://USER:PASSWORD@SERVER.database.windows.net:1433/label?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no
 UPLOAD_DIR=/data/uploads
 STATIC_DIR=/app/frontend/dist
 VISION_PROVIDER=openai
@@ -155,8 +160,14 @@ OPENAI_API_KEY=
 OPENAI_BASE_URL=
 OPENAI_MODEL=gpt-5.4-mini
 OPENAI_TIMEOUT_SECONDS=10.0
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+SESSION_SECRET=
+OAUTH_REDIRECT_BASE_URL=http://localhost:8000
+WORKER_API_BASE_URL=
+WORKER_TOKEN=
 REVIEW_TOKEN=
-PUBLIC_REVIEW_ENABLED=true
+PUBLIC_REVIEW_ENABLED=false
 OCR_ENABLED=true
 SEED_DEMO_DATA=false
 RUN_DB_STARTUP=true
@@ -187,49 +198,32 @@ model names, token counts, and decisions rather than raw image bytes or full app
 
 ## Deployment
 
-Production target: `https://label.af5.org` on VPS `51.81.83.107`.
+**Current target (free sandbox):** Azure App Service F1 + Azure SQL + local worker.
+Step-by-step portal and env checklist: [docs/azure-free-sandbox.md](docs/azure-free-sandbox.md).
 
-The VPS uses Dokploy Traefik:
-
-```text
-TRAEFIK_NETWORK=dokploy-network
-TRAEFIK_ENTRYPOINT=websecure
-TRAEFIK_CERTRESOLVER=letsencrypt
+```bash
+# Build/push/restart App Service container (requires az + ACR)
+bash scripts/deploy-azure-appservice.sh
+BASE_URL=https://<app>.azurewebsites.net bash scripts/smoke-azure.sh
 ```
 
-GitHub Actions variables and secrets required for manual VPS deploy:
+GitHub Actions: **Actions > Deploy Azure App Service > Run workflow** (environment
+`azure-sandbox`). Set `AZURE_CREDENTIALS`, `ACR_NAME`, `RESOURCE_GROUP`, `WEBAPP_NAME`.
 
-```text
-Variables:
-  VPS_HOST=51.81.83.107
-  VPS_USER=labeldeploy
-  BASE_URL=https://label.af5.org
-  VISION_PROVIDER=openai
-  OPENAI_MODEL=gpt-5.4-mini
-  OPENAI_TIMEOUT_SECONDS=10.0
-  LANGSMITH_TRACING=true
-  LANGSMITH_PROJECT=alcohol-label-verifier
+App Service must set at least `DATABASE_URL`, Google OAuth vars, `SESSION_SECRET`,
+`OAUTH_REDIRECT_BASE_URL=https://<app>.azurewebsites.net`, `PUBLIC_REVIEW_ENABLED=false`,
+`UPLOAD_DIR`, and `WORKER_TOKEN`. Local worker uses the same `DATABASE_URL` plus
+`WORKER_API_BASE_URL` / `WORKER_TOKEN` to fetch images.
 
-Secrets:
-  VPS_SSH_PRIVATE_KEY=<private deploy key contents>
-  OPENAI_API_KEY=<OpenAI API key>
-  LANGSMITH_API_KEY=<LangSmith API key>
-```
-
-Keep `OPENAI_API_KEY`, `LANGSMITH_API_KEY`, `POSTGRES_PASSWORD`, and operational app secrets out of
-workflow logs. The deploy script syncs protected CI values for `VISION_PROVIDER`, OpenAI,
-LangSmith, `REVIEW_TOKEN`, and `PUBLIC_REVIEW_ENABLED` into `/opt/label/.env` before restarting
-containers.
-
-Manual deploys run from GitHub Actions: **Actions > CI and Deploy > Run workflow** on `main`.
-The underlying scripts remain runnable for emergency local deploys:
+**Legacy VPS** (`label.af5.org` / Dokploy) is archived — see
+[docs/archive/vps/](docs/archive/vps/). Emergency scripts:
 
 ```bash
 bash scripts/deploy-label-vps.sh
 bash scripts/smoke-production.sh
 ```
 
-The production compose file attaches only the `api` container to `dokploy-network`; app containers do not publish public host ports.
+CI overview: [docs/github-ci-cd.md](docs/github-ci-cd.md).
 
 ## Reviewer Notes
 

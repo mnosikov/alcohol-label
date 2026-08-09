@@ -26,7 +26,13 @@ export function statusTone(value: string | null | undefined): string {
   if (!value) return "pending";
 
   const normalized = value.toLowerCase();
-  if (normalized === "pass" || normalized === "machine_passed" || normalized === "approved") {
+  if (
+    normalized === "pass" ||
+    normalized === "machine_passed" ||
+    normalized === "approved" ||
+    normalized === "match" ||
+    normalized === "completed"
+  ) {
     return "pass";
   }
   if (
@@ -34,14 +40,18 @@ export function statusTone(value: string | null | undefined): string {
     normalized === "machine_failed" ||
     normalized === "rejected" ||
     normalized === "override_rejected" ||
-    normalized === "error"
+    normalized === "error" ||
+    normalized === "mismatch" ||
+    normalized === "missing" ||
+    normalized === "failed"
   ) {
     return "fail";
   }
   if (
     normalized === "needs_review" ||
     normalized === "better_image_requested" ||
-    normalized === "override_approved"
+    normalized === "override_approved" ||
+    normalized === "uncertain"
   ) {
     return "review";
   }

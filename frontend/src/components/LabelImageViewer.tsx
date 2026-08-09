@@ -1,4 +1,4 @@
-import { ImageUp, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { Button, Icon } from "@trussworks/react-uswds";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from "react";
 
 export type ImageAsset = {
@@ -153,7 +153,7 @@ export default function LabelImageViewer({
               }`}
               title={`${selectedImageAction} for ${selectedImageLabel.toLowerCase()} label`}
             >
-              <ImageUp size={15} />
+              <Icon.FileUpload aria-hidden size={3} />
               {selectedImageIsReplacing ? "Uploading..." : selectedImageAction}
               <input
                 type="file"
@@ -165,18 +165,46 @@ export default function LabelImageViewer({
           ) : null}
         </div>
         <div className="viewer-tool-buttons" aria-label="Image view controls">
-          <button title="Zoom out" onClick={() => setZoom((value) => Math.max(0.6, value - 0.2))}>
-            <ZoomOut size={16} />
-          </button>
-          <button title="Zoom in" onClick={() => setZoom((value) => Math.min(2.4, value + 0.2))}>
-            <ZoomIn size={16} />
-          </button>
-          <button title="Rotate clockwise" onClick={() => setRotation((value) => value + 90)}>
-            <RotateCw size={16} />
-          </button>
-          <button title="Rotate counterclockwise" onClick={() => setRotation((value) => value - 90)}>
-            <RotateCcw size={16} />
-          </button>
+          <Button
+            type="button"
+            unstyled
+            className="icon-button"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => setZoom((value) => Math.max(0.6, value - 0.2))}
+          >
+            <Icon.ZoomOut aria-hidden size={3} />
+          </Button>
+          <Button
+            type="button"
+            unstyled
+            className="icon-button"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => setZoom((value) => Math.min(2.4, value + 0.2))}
+          >
+            <Icon.ZoomIn aria-hidden size={3} />
+          </Button>
+          <Button
+            type="button"
+            unstyled
+            className="icon-button"
+            aria-label="Rotate clockwise"
+            title="Rotate clockwise"
+            onClick={() => setRotation((value) => value + 90)}
+          >
+            <Icon.Autorenew aria-hidden size={3} />
+          </Button>
+          <Button
+            type="button"
+            unstyled
+            className="icon-button"
+            aria-label="Rotate counterclockwise"
+            title="Rotate counterclockwise"
+            onClick={() => setRotation((value) => value - 90)}
+          >
+            <Icon.Undo aria-hidden size={3} />
+          </Button>
         </div>
       </div>
       <div
@@ -206,15 +234,15 @@ export default function LabelImageViewer({
             />
           </div>
         ) : (
-          <div className="viewer-empty-state">
+          <div className="viewer-empty">
             <strong>Rear label image not provided</strong>
             {onReplaceImage ? (
               <label
                 className={`image-action-button ${
                   replaceDisabled || selectedImageIsReplacing ? "is-disabled" : ""
                 }`}
-                >
-                  <ImageUp size={15} />
+              >
+                <Icon.FileUpload aria-hidden size={3} />
                 {selectedImageIsReplacing ? "Uploading..." : "Add image"}
                 <input
                   type="file"

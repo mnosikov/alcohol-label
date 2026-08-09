@@ -1,5 +1,6 @@
+import { Table, Tag } from "@trussworks/react-uswds";
 import type { FieldResult } from "../api";
-import { formatLabel } from "../format";
+import { formatLabel, statusTone } from "../format";
 
 type Props = {
   rows: FieldResult[];
@@ -7,41 +8,47 @@ type Props = {
 
 export default function FieldResultTable({ rows }: Props) {
   if (rows.length === 0) {
-    return <div className="field-evidence-empty">No extraction evidence recorded yet.</div>;
+    return <p className="empty-message">No extraction evidence recorded yet.</p>;
   }
 
   return (
-    <div className="field-evidence-list">
-      {rows.map((row) => (
-        <article className="field-evidence-row" key={row.id}>
-          <header className="field-evidence-row__header">
-            <div>
-              <strong>{formatLabel(row.field_name)}</strong>
-              <span className="field-source">Source: {formatLabel(row.source_layer)}</span>
-            </div>
-            <span className={`verdict verdict-${row.verdict}`}>{formatLabel(row.verdict)}</span>
-          </header>
-          <dl className="field-comparison">
-            <div>
-              <dt>Expected</dt>
-              <dd>{row.expected_value}</dd>
-            </div>
-            <div>
-              <dt>Extracted</dt>
-              <dd>{row.extracted_value ?? "Not found"}</dd>
-            </div>
-            <div className="field-comparison__confidence">
-              <dt>Confidence</dt>
-              <dd>{formatConfidence(row.confidence)}</dd>
-            </div>
-          </dl>
-          {row.rationale ? <p className="field-rationale">{row.rationale}</p> : null}
-        </article>
-      ))}
-    </div>
+    <Table
+      bordered
+      fullWidth
+      caption="Field evidence"
+      className="usa-table--compact field-evidence-table"
+    >
+      <thead>
+        <tr>
+          <th scope="col">Field</th>
+          <th scope="col">Expected</th>
+          <th scope="col">Extracted</th>
+          <th scope="col">Verdict</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <th scope="row">
+              {formatLabel(row.field_name)}
+              <div className="font-sans-3xs text-base">{formatLabel(row.source_layer)}</div>
+            </th>
+            <td>{row.expected_value}</td>
+            <td>{row.extracted_value ?? "Not found"}</td>
+            <td>
+              <Tag className={`tag-compact font-sans-3xs verdict-${statusTone(row.verdict)}`}>
+                {formatLabel(row.verdict)}
+              </Tag>
+              <div className="font-sans-3xs text-base">{formatConfidence(row.confidence)}</div>
+              {row.rationale ? <div className="font-sans-3xs margin-top-05">{row.rationale}</div> : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
 function formatConfidence(value: number | null) {
-  return typeof value === "number" ? `${Math.round(value * 100)}%` : "n/a";
+  return typeof value === "number" ? `${Math.round(value * 100)}% confidence` : "n/a";
 }

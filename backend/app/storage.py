@@ -116,6 +116,55 @@ def save_image_bytes(
     return digest, str(path)
 
 
+def resolve_stored_image_path(stored: str, *upload_dirs: Path) -> Path:
+    """Resolve a DB image path against one or more upload roots.
+
+    Migrated / multi-host rows often store absolute paths from another machine
+    (e.g. Windows ``C:/.../data/uploads/ab/abcd....jpg``). If that path is
+    missing, remap using the content-addressed ``<2hex>/<digest>.<ext>`` layout
+    under each provided upload directory (live ``UPLOAD_DIR`` then optional seed).
+    """
+    path = Path(stored)
+    if path.is_file():
+        return path
+
+    roots = [d.resolve() for d in upload_dirs if d]
+    if not roots:
+        raise FileNotFoundError(f"Image not found at {stored} (no upload dirs)")
+
+    candidates: list[Path] = []
+    parts = path.parts
+    relative: Path | None = None
+    if "uploads" in parts:
+        idx = parts.index("uploads")
+        if idx + 1 < len(parts):
+            relative = Path(*parts[idx + 1 :])
+    parent_name = path.parent.name
+
+    for upload_dir in roots:
+        if relative is not None:
+            candidates.append(upload_dir / relative)
+        if len(parent_name) == 2 and path.name:
+            candidates.append(upload_dir / parent_name / path.name)
+        if path.name:
+            candidates.append(upload_dir / path.name)
+
+    seen: set[Path] = set()
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved.is_file():
+            return resolved
+
+    roots_display = ", ".join(str(r) for r in roots)
+    raise FileNotFoundError(f"Image not found at {stored} (also checked under {roots_display})")
+
+
 async def save_upload(upload_dir: Path, upload: UploadFile, max_upload_mb: int) -> tuple[str, str]:
     if upload.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail="Upload must be PNG, JPEG, or WebP")

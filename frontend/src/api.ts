@@ -109,23 +109,63 @@ export type BatchUploadResponse = {
 
 export type AppConfigResponse = {
   review_token_required: boolean;
+  auth_required: boolean;
+  google_oauth_configured: boolean;
 };
 
+export type AuthUser = {
+  id: string;
+  email: string;
+  name: string | null;
+  picture_url: string | null;
+};
+
+export type AuthMeResponse = {
+  authenticated: boolean;
+  auth_required: boolean;
+  user: AuthUser | null;
+};
+
+async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    credentials: "include",
+    headers: init.headers,
+  });
+}
+
 export async function fetchAppConfig(): Promise<AppConfigResponse> {
-  const response = await fetch("/api/config");
+  const response = await apiFetch("/api/config");
   if (!response.ok) throw new Error("Unable to load app configuration");
   return response.json();
 }
 
+export async function fetchAuthMe(): Promise<AuthMeResponse> {
+  const response = await apiFetch("/api/auth/me");
+  if (!response.ok) throw new Error("Unable to load auth status");
+  return response.json();
+}
+
+export async function logout(): Promise<void> {
+  const response = await apiFetch("/api/auth/logout", { method: "POST" });
+  if (!response.ok) throw new Error("Unable to sign out");
+}
+
+export function loginUrl(): string {
+  return "/api/auth/login";
+}
+
 export async function fetchCases(status?: string): Promise<CaseListResponse> {
   const suffix = status ? `?status_filter=${encodeURIComponent(status)}` : "";
-  const response = await fetch(`/api/cases${suffix}`);
+  const response = await apiFetch(`/api/cases${suffix}`);
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to load cases");
   return response.json();
 }
 
 export async function fetchCase(caseId: string): Promise<CaseDetailResponse> {
-  const response = await fetch(`/api/cases/${caseId}`);
+  const response = await apiFetch(`/api/cases/${caseId}`);
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to load case");
   return response.json();
 }
@@ -176,17 +216,18 @@ export async function recordDecision(
 ): Promise<void> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (reviewToken) headers["X-Review-Token"] = reviewToken;
-  const response = await fetch(`/api/cases/${caseId}/human-decision`, {
+  const response = await apiFetch(`/api/cases/${caseId}/human-decision`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ decision, note, reviewer_label: "demo-agent" }),
+    body: JSON.stringify({ decision, note }),
   });
-  if (response.status === 401) throw new Error("Review token required");
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to record decision");
 }
 
 export async function queueVerification(caseId: string): Promise<void> {
-  const response = await fetch(`/api/cases/${caseId}/verify`, { method: "POST" });
+  const response = await apiFetch(`/api/cases/${caseId}/verify`, { method: "POST" });
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to queue verification");
 }
 
@@ -201,30 +242,33 @@ export async function replaceCaseImage(
   formData.append("image", image);
   const headers: Record<string, string> = {};
   if (reviewToken) headers["X-Review-Token"] = reviewToken;
-  const response = await fetch(`/api/cases/${caseId}/image`, {
+  const response = await apiFetch(`/api/cases/${caseId}/image`, {
     method: "POST",
     headers,
     body: formData,
   });
-  if (response.status === 401) throw new Error("Review token required");
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error(await errorMessage(response, "Unable to replace label image"));
   return response.json();
 }
 
 export async function uploadCase(formData: FormData): Promise<{ id: string }> {
-  const response = await fetch("/api/cases", { method: "POST", body: formData });
+  const response = await apiFetch("/api/cases", { method: "POST", body: formData });
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error(await errorMessage(response, "Unable to upload case"));
   return response.json();
 }
 
 export async function uploadBatch(formData: FormData): Promise<BatchUploadResponse> {
-  const response = await fetch("/api/batches", { method: "POST", body: formData });
+  const response = await apiFetch("/api/batches", { method: "POST", body: formData });
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error(await errorMessage(response, "Unable to upload batch"));
   return response.json();
 }
 
 export async function fetchBatches(): Promise<{ items: BatchSummary[] }> {
-  const response = await fetch("/api/batches");
+  const response = await apiFetch("/api/batches");
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to load batches");
   return response.json();
 }
@@ -236,7 +280,8 @@ export async function fetchAuditEvents(
   if (params.limit !== undefined) searchParams.set("limit", String(params.limit));
   if (params.offset !== undefined) searchParams.set("offset", String(params.offset));
   const suffix = searchParams.toString() ? `?${searchParams.toString()}` : "";
-  const response = await fetch(`/api/audit-events${suffix}`);
+  const response = await apiFetch(`/api/audit-events${suffix}`);
+  if (response.status === 401) throw new Error("Authentication required");
   if (!response.ok) throw new Error("Unable to load audit events");
   return response.json();
 }

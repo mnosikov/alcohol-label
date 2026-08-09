@@ -1,4 +1,3 @@
-from pathlib import Path
 from time import sleep
 
 from sqlalchemy import select
@@ -20,6 +19,7 @@ from backend.app.pipeline.types import (
     MachineDecision,
 )
 from backend.app.pipeline.vision import NoopVisionProvider
+from backend.app.worker_images import resolve_verification_image
 
 
 def build_pipeline() -> VerificationPipeline:
@@ -41,6 +41,7 @@ def prepare_worker_database() -> None:
 
 def process_one_job() -> bool:
     pipeline = build_pipeline()
+    settings = get_settings()
     with SessionLocal() as session:
         job = session.scalar(
             select(VerificationJob)
@@ -67,7 +68,8 @@ def process_one_job() -> bool:
 
         try:
             application = ApplicationFields(**case.application_fields)
-            result = pipeline.verify(Path(_verification_image_path(case)), application)
+            image_path = resolve_verification_image(case, settings)
+            result = pipeline.verify(image_path, application)
             persist_pipeline_result(session, case, result)
             case.current_recommendation = result.recommendation.value
             sampled_for_review = (
@@ -75,7 +77,7 @@ def process_one_job() -> bool:
                 and should_sample_auto_pass(
                     case.id,
                     case.image_sha256,
-                    get_settings().sampled_review_rate,
+                    settings.sampled_review_rate,
                 )
             )
             case.status = (
@@ -92,7 +94,7 @@ def process_one_job() -> bool:
                         "recommendation": result.recommendation.value,
                         "sampled_review": {
                             "selected": sampled_for_review,
-                            "sample_rate": get_settings().sampled_review_rate,
+                            "sample_rate": settings.sampled_review_rate,
                         },
                     },
                 )
@@ -104,7 +106,7 @@ def process_one_job() -> bool:
                         event_type="sampled_review_selected",
                         payload={
                             "reason": "random_sample_of_auto_passed_case",
-                            "sample_rate": get_settings().sampled_review_rate,
+                            "sample_rate": settings.sampled_review_rate,
                         },
                     )
                 )
@@ -122,15 +124,6 @@ def process_one_job() -> bool:
         sync_batch_progress(session, job.batch_id)
         session.commit()
         return True
-
-
-def _verification_image_path(case: LabelCase) -> str:
-    for asset in case.label_images or []:
-        if asset.get("role") == "verification" and asset.get("path"):
-            return str(asset["path"])
-        if asset.get("key") == "verification" and asset.get("path"):
-            return str(asset["path"])
-    return case.image_path
 
 
 def main() -> None:

@@ -139,3 +139,62 @@ def test_audit_history_includes_model_processing_time_only(
     assert "processing_time_ms" not in completed_event["case"]
     assert "queue_time_ms" not in completed_event["case"]
     assert "case_processing_time_ms" not in completed_event["case"]
+
+
+def test_human_decision_links_optional_user(
+    client_with_case: tuple[TestClient, str],
+) -> None:
+    from backend.app.db.models import HumanDecision, User
+
+    client, case_id = client_with_case
+    session_iterator = app.dependency_overrides[get_session]()
+    session = next(session_iterator)
+    try:
+        user = User(
+            google_sub="google-sub-123",
+            email="reviewer@example.com",
+            name="Ada Reviewer",
+        )
+        session.add(user)
+        session.commit()
+        user_id = user.id
+    finally:
+        session_iterator.close()
+
+    response = client.post(
+        f"/api/cases/{case_id}/human-decision",
+        json={
+            "decision": "approved",
+            "note": "Linked to user",
+            "user_id": user_id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    session_iterator = app.dependency_overrides[get_session]()
+    session = next(session_iterator)
+    try:
+        decision = session.query(HumanDecision).filter_by(case_id=case_id).one()
+        assert decision.user_id == user_id
+        assert decision.reviewer_label == "Ada Reviewer"
+    finally:
+        session_iterator.close()
+
+
+def test_human_decision_rejects_unknown_user_id(
+    client_with_case: tuple[TestClient, str],
+) -> None:
+    client, case_id = client_with_case
+
+    response = client.post(
+        f"/api/cases/{case_id}/human-decision",
+        json={
+            "decision": "approved",
+            "note": "Missing user",
+            "user_id": "does-not-exist",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Unknown user_id"

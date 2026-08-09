@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Clock3, Search } from "lucide-react";
+import { Icon, InputGroup, InputPrefix, Label, Tag, TextInput } from "@trussworks/react-uswds";
 import { useMemo, useState } from "react";
 import type { CaseSummary } from "../api";
 import { formatLabel, statusTone } from "../format";
@@ -17,41 +17,54 @@ export default function ReviewQueue({
   onSelect,
 }: Props) {
   const [query, setQuery] = useState("");
-  const visibleCases = useMemo(() => filterCases(cases, statusFilter, query), [cases, statusFilter, query]);
+  const visibleCases = useMemo(
+    () => filterCases(cases, statusFilter, query),
+    [cases, statusFilter, query],
+  );
 
   return (
-    <aside className="queue-pane">
+    <aside className="queue-pane" aria-label="Label review queue">
       <div className="queue-header">
-        <h1>Label Review Queue</h1>
-        <div className="queue-search">
-          <Search size={16} />
-          <input
+        <h1 className="font-sans-md margin-top-0 margin-bottom-1">Label Review Queue</h1>
+        <Label htmlFor="queue-search" className="font-sans-xs">
+          Search cases
+        </Label>
+        <InputGroup className="queue-search">
+          <InputPrefix>
+            <Icon.Search aria-hidden size={3} />
+          </InputPrefix>
+          <TextInput
             id="queue-search"
             name="queue-search"
-            aria-label="Search cases"
-            autoComplete="off"
-            placeholder="Search brand, status, or issue"
+            type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-        </div>
+        </InputGroup>
       </div>
       <div className="case-list">
-        {visibleCases.length === 0 ? <div className="case-list-empty">No matching cases.</div> : null}
+        {visibleCases.length === 0 ? (
+          <div className="empty-message font-sans-xs">No matching cases.</div>
+        ) : null}
         {visibleCases.map((item) => (
           <button
             className={`case-row ${item.id === selectedCaseId ? "is-selected" : ""}`}
             key={item.id}
+            type="button"
             onClick={() => onSelect(item.id)}
           >
-            <span className="case-icon">{iconForStatus(item.status)}</span>
-            <span className="case-main">
-              <strong>{item.application_fields.brand_name}</strong>
-              <span>{item.application_fields.class_type}</span>
+            <span className={`case-icon case-icon--${statusTone(item.status)}`} aria-hidden>
+              {iconForStatus(item.status)}
             </span>
-            <span className="case-issue">{item.issue_summary}</span>
-            <span className="case-status" data-tone={statusTone(item.status)}>
-              {formatLabel(item.status)}
+            <span className="case-main font-sans-xs">
+              <strong>{item.application_fields.brand_name}</strong>
+              <span className="font-sans-2xs">{item.application_fields.class_type}</span>
+            </span>
+            <span className="case-issue font-sans-3xs">{item.issue_summary}</span>
+            <span className="case-status">
+              <Tag className={`tag-compact font-sans-3xs verdict-${statusTone(item.status)}`}>
+                {formatLabel(item.status)}
+              </Tag>
             </span>
           </button>
         ))}
@@ -60,7 +73,7 @@ export default function ReviewQueue({
   );
 }
 
-function filterCases(cases: CaseSummary[], statusFilter: string | null, query: string) {
+export function filterCases(cases: CaseSummary[], statusFilter: string | null, query: string) {
   const normalizedQuery = query.trim().toLowerCase();
 
   return cases.filter((item) => {
@@ -76,7 +89,7 @@ function filterCases(cases: CaseSummary[], statusFilter: string | null, query: s
 
 function iconForStatus(status: string) {
   const tone = statusTone(status);
-  if (tone === "fail") return <AlertCircle size={18} />;
-  if (tone === "pass") return <CheckCircle2 size={18} />;
-  return <Clock3 size={18} />;
+  if (tone === "fail") return <Icon.Error size={3} aria-hidden />;
+  if (tone === "pass") return <Icon.CheckCircle size={3} aria-hidden />;
+  return <Icon.Schedule size={3} aria-hidden />;
 }

@@ -1,7 +1,8 @@
-import { RefreshCw } from "lucide-react";
+import { Alert, Button, Icon, Tag } from "@trussworks/react-uswds";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchBatches, type BatchImportSummary, type BatchSummary } from "../api";
 import { formatDateTime, formatLabel, statusTone } from "../format";
+import { BatchDetailPanel, BatchMetricButton, type BatchDetailKey } from "./batchImportUi";
 
 type Props = {
   highlightedBatchId?: string | null;
@@ -11,7 +12,6 @@ type Props = {
 };
 
 const ACTIVE_BATCH_STATUSES = new Set(["queued", "processing"]);
-type BatchDetailKey = "ignored" | "rejected" | "rear";
 
 export default function BatchMonitor({
   highlightedBatchId,
@@ -81,54 +81,58 @@ export default function BatchMonitor({
 
   return (
     <section className="tool-pane">
-      <div className="tool-content-narrow">
-        <header className="tool-header row-header">
-          <div>
-            <h2>Batches</h2>
-            <p>
-              {batches.length} batch uploads
-              {hasActiveBatch ? " - auto-refreshing active work" : ""}
-            </p>
-          </div>
-          <div className="batch-monitor-controls">
-            {refreshError ? (
-              <span className="batch-refresh-status" data-tone="error">
-                {refreshError}
-              </span>
-            ) : lastUpdatedAt ? (
-              <span className="batch-refresh-status">Updated {formatDateTime(lastUpdatedAt)}</span>
-            ) : null}
-            <button
-              className={`batch-refresh-button ${isRefreshing ? "is-loading" : ""}`}
-              type="button"
-              title="Refresh batch progress"
-              disabled={isRefreshing}
-              onClick={() => void refresh(true)}
-            >
-              <RefreshCw size={16} />
-              <span>{isRefreshing ? "Refreshing..." : "Refresh progress"}</span>
-            </button>
-          </div>
-        </header>
-        {featuredBatch ? (
-          <BatchProgressCallout batch={featuredBatch} onReviewBatch={onReviewBatch} />
-        ) : null}
-        <div className="batch-list">
-          {batches.length === 0 ? (
-            <div className="field-evidence-empty">No batch uploads recorded yet.</div>
-          ) : null}
-          {displayedBatches.map((batch) => (
-            <BatchProgressRow
-              batch={batch}
-              isExpanded={expandedBatchId === batch.id}
-              isHighlighted={batch.id === highlightedBatchId}
-              key={batch.id}
-              onToggle={() =>
-                setExpandedBatchId((current) => (current === batch.id ? null : batch.id))
-              }
-            />
-          ))}
+      <header className="tool-header row-header">
+        <div className="tool-header-copy">
+          <h2 className="font-sans-lg margin-top-0 margin-bottom-05">Batches</h2>
+          <p className="margin-0 font-sans-xs text-base">
+            {batches.length} batch uploads
+            {hasActiveBatch ? " — auto-refreshing active work" : ""}
+          </p>
         </div>
+        <div className="pane-controls">
+          {refreshError ? (
+            <Alert type="error" slim headingLevel="h4" className="margin-0">
+              {refreshError}
+            </Alert>
+          ) : lastUpdatedAt ? (
+            <span className="refresh-status" aria-live="polite">
+              Updated {formatDateTime(lastUpdatedAt)}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            outline
+            className={`refresh-button font-sans-2xs${isRefreshing ? " is-loading" : ""}`}
+            disabled={isRefreshing}
+            onClick={() => void refresh(true)}
+          >
+            <Icon.Autorenew
+              aria-hidden
+              size={3}
+              className={isRefreshing ? "refresh-spin" : undefined}
+            />
+            <span>{isRefreshing ? "Refreshing..." : "Refresh progress"}</span>
+          </Button>
+        </div>
+      </header>
+      {featuredBatch ? (
+        <BatchProgressCallout batch={featuredBatch} onReviewBatch={onReviewBatch} />
+      ) : null}
+      <div className="batch-list">
+        {batches.length === 0 ? (
+          <div className="empty-message">No batch uploads recorded yet.</div>
+        ) : null}
+        {displayedBatches.map((batch) => (
+          <BatchProgressRow
+            batch={batch}
+            isExpanded={expandedBatchId === batch.id}
+            isHighlighted={batch.id === highlightedBatchId}
+            key={batch.id}
+            onToggle={() =>
+              setExpandedBatchId((current) => (current === batch.id ? null : batch.id))
+            }
+          />
+        ))}
       </div>
     </section>
   );
@@ -144,7 +148,7 @@ function BatchProgressCallout({
   const isActive = isActiveBatch(batch);
   const isComplete = batch.status === "completed";
   return (
-    <div className="batch-progress-callout" data-status={batch.status}>
+    <div className="status-callout batch-progress-callout" data-status={batch.status}>
       <div className="batch-progress-callout__header">
         <span>{isActive ? "Processing batch" : isComplete ? "Batch complete" : "Batch issue"}</span>
         <strong>{formatProgressPercent(batch)}%</strong>
@@ -163,9 +167,13 @@ function BatchProgressCallout({
             : " This batch needs attention."}
       </p>
       {isComplete && onReviewBatch ? (
-        <button className="batch-review-button" type="button" onClick={() => onReviewBatch(batch.id)}>
+        <Button
+          type="button"
+          className="batch-review-button"
+          onClick={() => onReviewBatch(batch.id)}
+        >
           Go to review
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -185,10 +193,10 @@ function BatchProgressRow({
   const importSummary = batch.import_summary ?? null;
   return (
     <article
-      className={`batch-row ${isHighlighted ? "is-highlighted" : ""}`}
+      className={`data-row batch-row ${isHighlighted ? "is-highlighted" : ""}`}
       data-status={batch.status}
     >
-      <div className="batch-row-main">
+      <div className="data-row-main batch-row-main">
         <strong>{batchDisplayName(batch)}</strong>
         {importSummary ? (
           <span>{batchImportSummaryText(importSummary)}</span>
@@ -196,27 +204,30 @@ function BatchProgressRow({
           <span>Import details unavailable for this batch</span>
         )}
       </div>
-      <span className="status-badge status-badge--compact" data-tone={statusTone(batch.status)}>
+      <Tag className={`tag-compact batch-row-status font-sans-3xs verdict-${statusTone(batch.status)}`}>
         {formatLabel(batch.status)}
-      </span>
+      </Tag>
       <progress
         aria-label={`${batchDisplayName(batch)} progress`}
         value={batch.processed_count}
         max={Math.max(batch.total_count, 1)}
       />
-      <small>{batchProgressText(batch)}</small>
-      <small className="batch-row-source">Source file: {batch.filename}</small>
-      {importSummary ? (
-        <button
-          className="batch-details-toggle"
-          type="button"
-          aria-expanded={isExpanded}
-          onClick={onToggle}
-        >
-          {isExpanded ? "Hide details" : "Details"}
-        </button>
-      ) : null}
-      {batch.error ? <p>{batch.error}</p> : null}
+      <small className="batch-row-progress">{batchProgressText(batch)}</small>
+      <div className="data-row-meta batch-row-meta">
+        <small className="batch-row-source">Source file: {batch.filename}</small>
+        {importSummary ? (
+          <Button
+            type="button"
+            outline
+            className="batch-details-toggle font-sans-3xs"
+            aria-expanded={isExpanded}
+            onClick={onToggle}
+          >
+            {isExpanded ? "Hide details" : "Details"}
+          </Button>
+        ) : null}
+      </div>
+      {batch.error ? <p className="batch-row-error">{batch.error}</p> : null}
       {importSummary && isExpanded ? <BatchImportDetails summary={importSummary} /> : null}
     </article>
   );
@@ -278,108 +289,6 @@ function BatchImportDetails({ summary }: { summary: BatchImportSummary }) {
       ) : null}
     </div>
   );
-}
-
-function BatchMetricButton({
-  count,
-  isOpen,
-  label,
-  onClick,
-}: {
-  count: number;
-  isOpen: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  if (count === 0) {
-    return (
-      <div>
-        <dt>{label}</dt>
-        <dd>
-          <span>{count}</span>
-        </dd>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        <button
-          aria-label={`${label}: ${count}`}
-          aria-expanded={isOpen}
-          className="batch-metric-button"
-          onClick={onClick}
-          type="button"
-        >
-          {count}
-        </button>
-      </dd>
-    </div>
-  );
-}
-
-function BatchDetailPanel({
-  ignoredImages,
-  inferredBackImages,
-  openDetail,
-  rejectedRows,
-}: {
-  ignoredImages: string[];
-  inferredBackImages: BatchImportSummary["inferred_back_images"];
-  openDetail: BatchDetailKey | null;
-  rejectedRows: BatchImportSummary["rejected_rows"];
-}) {
-  if (openDetail === "ignored") {
-    return (
-      <section className="batch-detail-panel" aria-label="Ignored image files">
-        <h4>Ignored files</h4>
-        <ul>
-          {ignoredImages.map((filename) => (
-            <li key={filename}>{filename}</li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  if (openDetail === "rejected") {
-    return (
-      <section className="batch-detail-panel" aria-label="Rejected manifest rows">
-        <h4>Rejected rows</h4>
-        <ul>
-          {rejectedRows.map((item) => (
-            <li key={`${item.row_number}-${item.filename}-${item.reason}`}>
-              <strong>
-                Row {item.row_number}
-                {item.filename ? ` - ${item.filename}` : ""}
-              </strong>
-              <span>{item.reason}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  if (openDetail === "rear") {
-    return (
-      <section className="batch-detail-panel" aria-label="Attached rear labels">
-        <h4>Attached rear labels</h4>
-        <ul>
-          {inferredBackImages.map((item) => (
-            <li key={`${item.filename}-${item.back_filename}`}>
-              <strong>{item.filename}</strong>
-              <span>{item.back_filename}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  return null;
 }
 
 function batchDisplayName(batch: BatchSummary): string {

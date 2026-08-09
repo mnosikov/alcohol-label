@@ -1,0 +1,53 @@
+name: Deploy Azure App Service
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag (default: github.sha short)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy API container
+    runs-on: ubuntu-latest
+    environment:
+      name: azure-sandbox
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      WEBAPP_NAME: ${{ vars.WEBAPP_NAME }}
+      IMAGE_NAME: ${{ vars.IMAGE_NAME || 'alcohol-label-verifier' }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Validate configuration
+        run: |
+          missing=0
+          for var in ACR_NAME RESOURCE_GROUP WEBAPP_NAME; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Set $var as a GitHub Actions variable on environment azure-sandbox"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Build and deploy
+        run: |
+          export IMAGE_TAG="${IMAGE_TAG:0:12}"
+          bash scripts/deploy-azure-appservice.sh
+
+      - name: Smoke
+        run: |
+          BASE_URL="https://${WEBAPP_NAME}.azurewebsites.net" bash scripts/smoke-azure.sh

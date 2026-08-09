@@ -32,7 +32,11 @@ def test_config_reports_public_review_mode() -> None:
         response = client.get("/api/config")
 
         assert response.status_code == 200
-        assert response.json() == {"review_token_required": False}
+        assert response.json() == {
+            "review_token_required": False,
+            "auth_required": False,
+            "google_oauth_configured": False,
+        }
     finally:
         app.dependency_overrides.clear()
 
@@ -50,7 +54,11 @@ def test_config_reports_protected_review_mode() -> None:
         response = client.get("/api/config")
 
         assert response.status_code == 200
-        assert response.json() == {"review_token_required": True}
+        assert response.json() == {
+            "review_token_required": True,
+            "auth_required": False,
+            "google_oauth_configured": False,
+        }
     finally:
         app.dependency_overrides.clear()
 
@@ -68,6 +76,10 @@ def test_config_reports_public_review_mode_when_demo_flag_is_enabled() -> None:
         response = client.get("/api/config")
 
         assert response.status_code == 200
-        assert response.json() == {"review_token_required": False}
+        assert response.json() == {
+            "review_token_required": False,
+            "auth_required": False,
+            "google_oauth_configured": False,
+        }
     finally:
         app.dependency_overrides.clear()

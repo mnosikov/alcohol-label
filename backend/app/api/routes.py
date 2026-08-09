@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.api.deps import require_review_token
+from backend.app.api.deps import enforce_api_auth, require_review_access, require_review_token
 from backend.app.application_metadata import (
     COUNTRY_OF_ORIGIN_FIELD,
     PRODUCT_ORIGIN_FIELD,
@@ -25,6 +25,7 @@ from backend.app.db.models import (
     LabelCase,
     ProviderUsage,
     TierEvent,
+    User,
     VerificationJob,
 )
 from backend.app.db.session import get_session
@@ -32,16 +33,18 @@ from backend.app.storage import (
     BatchManifestParseResult,
     parse_manifest_files,
     parse_manifest_zip,
+    resolve_stored_image_path,
     save_batch_image,
     save_combined_label_image,
     save_upload,
 )
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", dependencies=[Depends(enforce_api_auth)])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ReviewTokenDep = Annotated[None, Depends(require_review_token)]
+ReviewAccessDep = Annotated[User | None, Depends(require_review_access)]
 FormText = Annotated[str, Form()]
 UploadFilePart = Annotated[UploadFile, File()]
 OptionalFormText = Annotated[str | None, Form()]
@@ -82,11 +85,16 @@ class HumanDecisionRequest(BaseModel):
     decision: str
     note: str = Field(default="", max_length=2000)
     reviewer_label: str = Field(default="demo-agent", max_length=120)
+    user_id: str | None = Field(default=None, max_length=64)
 
 
 @router.get("/config")
 def app_config(settings: SettingsDep) -> dict[str, bool]:
-    return {"review_token_required": settings.review_token_required}
+    return {
+        "review_token_required": settings.review_token_required,
+        "auth_required": settings.auth_required,
+        "google_oauth_configured": settings.google_oauth_configured,
+    }
 
 
 @router.post("/cases", status_code=status.HTTP_201_CREATED)
@@ -306,12 +314,21 @@ def get_case(case_id: str, session: SessionDep) -> dict:
 def get_case_image(
     case_id: str,
     session: SessionDep,
+    settings: SettingsDep,
     image_key: str | None = None,
 ) -> FileResponse:
     case = session.get(LabelCase, case_id)
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
-    return FileResponse(_image_path_for_key(case, image_key))
+    stored = _image_path_for_key(case, image_key)
+    roots = [settings.upload_dir]
+    if settings.seed_upload_dir is not None:
+        roots.append(settings.seed_upload_dir)
+    try:
+        path = resolve_stored_image_path(stored, *roots)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Image file not found") from exc
+    return FileResponse(path)
 
 
 @router.post("/cases/{case_id}/image", status_code=status.HTTP_202_ACCEPTED)
@@ -320,7 +337,7 @@ async def replace_case_image(
     image: UploadFilePart,
     session: SessionDep,
     settings: SettingsDep,
-    _: ReviewTokenDep,
+    _: ReviewAccessDep,
     image_key: Annotated[str, Form()] = "front",
 ) -> dict:
     case = session.get(LabelCase, case_id)
@@ -397,7 +414,7 @@ def record_human_decision(
     case_id: str,
     payload: HumanDecisionRequest,
     session: SessionDep,
-    _: ReviewTokenDep,
+    actor: ReviewAccessDep,
 ) -> dict[str, str | None]:
     case = session.get(LabelCase, case_id)
     if case is None:
@@ -413,22 +430,32 @@ def record_human_decision(
     if payload.decision not in allowed:
         raise HTTPException(status_code=400, detail="Unsupported human decision")
 
+    reviewer_label = payload.reviewer_label
+    user: User | None = actor
+    if user is None and payload.user_id is not None:
+        user = session.get(User, payload.user_id)
+        if user is None:
+            raise HTTPException(status_code=400, detail="Unknown user_id")
+    if user is not None and reviewer_label == "demo-agent":
+        reviewer_label = user.name or user.email
+
     case.final_decision = payload.decision
     case.final_note = payload.note
     case.status = _status_for_human_decision(payload.decision)
     session.add(
         HumanDecision(
             case_id=case.id,
+            user_id=user.id if user else None,
             decision=payload.decision,
             note=payload.note,
-            reviewer_label=payload.reviewer_label,
+            reviewer_label=reviewer_label,
         )
     )
     session.add(
         AuditEvent(
             case_id=case.id,
             event_type="human_decision_recorded",
-            payload=payload.model_dump(),
+            payload={**payload.model_dump(), "user_id": user.id if user else payload.user_id},
         )
     )
     session.commit()

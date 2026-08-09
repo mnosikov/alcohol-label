@@ -1,4 +1,13 @@
-import { FileText, Images, ImageUp } from "lucide-react";
+import {
+  Alert,
+  Button,
+  ButtonGroup,
+  Fieldset,
+  Icon,
+  Label,
+  Select,
+  TextInput,
+} from "@trussworks/react-uswds";
 import { useRef, useState, type ChangeEvent, type FocusEvent, type FormEvent } from "react";
 import {
   fetchCase,
@@ -7,7 +16,8 @@ import {
   type BatchImportSummary,
   type CaseDetailResponse,
 } from "../api";
-import { formatLabel, isVerificationActive, statusTone } from "../format";
+import { formatDuration, formatLabel, isVerificationActive, statusTone } from "../format";
+import { BatchDetailPanel, BatchMetricButton, type BatchDetailKey } from "./batchImportUi";
 
 type Props = {
   completedBatchId?: string | null;
@@ -37,8 +47,6 @@ type BatchUploadSummary = {
   totalCount: number;
   importSummary?: BatchImportSummary;
 };
-
-type BatchDetailKey = "rear" | "ignored" | "rejected";
 
 const REQUIRED_CASE_FIELDS = [
   ["brand_name", "Brand"],
@@ -249,42 +257,45 @@ export default function UploadPanel({
   return (
     <section className="tool-pane">
       <header className="tool-header">
-        <h2>Upload</h2>
-        <p>Demo data only. Do not upload sensitive real applications.</p>
+        <h2 className="font-sans-lg margin-top-0 margin-bottom-05">Upload</h2>
+        <p className="margin-0 font-sans-xs text-base">
+          Demo data only. Do not upload sensitive real applications.
+        </p>
       </header>
-      <div className="tool-content-narrow">
-        {message ? (
-          <div
-            className="inline-status"
-            data-tone={message.tone}
+      {message ? (
+          <Alert
+            type={message.tone === "error" ? "error" : message.tone === "success" ? "success" : "info"}
+            slim
+            headingLevel="h4"
+            className="margin-bottom-2"
             role={message.tone === "error" ? "alert" : "status"}
           >
             {message.text}
-          </div>
+          </Alert>
         ) : null}
         <div className="upload-grid">
-          <div className="upload-tabs" role="tablist" aria-label="Upload mode">
-            <button
+          <ButtonGroup type="segmented" className="upload-mode-tabs" aria-label="Upload mode">
+            <Button
               type="button"
-              className={activeTab === "case" ? "is-active" : ""}
-              aria-selected={activeTab === "case"}
+              outline={activeTab !== "case"}
+              aria-pressed={activeTab === "case"}
               onClick={() => setActiveTab("case")}
             >
               Single case
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={activeTab === "batch" ? "is-active" : ""}
-              aria-selected={activeTab === "batch"}
+              outline={activeTab !== "batch"}
+              aria-pressed={activeTab === "batch"}
               onClick={() => setActiveTab("batch")}
             >
               Batch upload
-            </button>
-          </div>
+            </Button>
+          </ButtonGroup>
           <div className="upload-tab-panel">
             {activeTab === "case" ? (
               <form className="upload-form" onSubmit={submitCase}>
-                <h3>Single case</h3>
+                <h3 className="font-sans-md margin-0">Single case</h3>
                 <div className="upload-form-grid upload-form-grid--images">
                   {CASE_IMAGE_FIELDS.map(([imageKey, fieldName, label, required]) => (
                     <CaseImageUploadField
@@ -300,35 +311,43 @@ export default function UploadPanel({
                 </div>
                 <div className="upload-form-grid">
                   {REQUIRED_CASE_FIELDS.map(([fieldName, label]) => (
-                    <label key={fieldName}>
-                      {label}
-                      <input
+                    <div key={fieldName}>
+                      <Label htmlFor={`case-${fieldName}`} requiredMarker>
+                        {label}
+                      </Label>
+                      <TextInput
+                        id={`case-${fieldName}`}
                         name={fieldName}
+                        type="text"
                         required
                         inputMode={fieldName === "alcohol_content" ? "decimal" : undefined}
                         onBlur={
-                          fieldName === "alcohol_content"
-                            ? normalizeAlcoholContentInput
-                            : undefined
+                          fieldName === "alcohol_content" ? normalizeAlcoholContentInput : undefined
                         }
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
-                <section className="upload-form-section">
-                  <h4>Responsible Party Name and Address</h4>
+                <Fieldset legend="Responsible Party Name and Address" className="upload-form-section">
                   <div className="upload-form-grid">
-                    <label className="upload-form-grid__wide">
-                      Name and address
-                      <input
+                    <div className="upload-form-grid__wide">
+                      <Label htmlFor="case-responsible-party" requiredMarker>
+                        Name and address
+                      </Label>
+                      <TextInput
+                        id="case-responsible-party"
                         name={RESPONSIBLE_PARTY_FIELD}
+                        type="text"
                         placeholder="Name, city, state"
                         required
                       />
-                    </label>
-                    <label>
-                      Product origin
-                      <select
+                    </div>
+                    <div>
+                      <Label htmlFor="case-product-origin" requiredMarker>
+                        Product origin
+                      </Label>
+                      <Select
+                        id="case-product-origin"
                         name={PRODUCT_ORIGIN_FIELD}
                         onChange={handleProductOriginChange}
                         required
@@ -339,29 +358,38 @@ export default function UploadPanel({
                             {origin}
                           </option>
                         ))}
-                      </select>
-                    </label>
+                      </Select>
+                    </div>
                     {caseProductOrigin === "Imported" ? (
-                      <label>
-                        Country of origin
-                        <input name={COUNTRY_OF_ORIGIN_FIELD} required />
-                      </label>
+                      <div>
+                        <Label htmlFor="case-country-of-origin" requiredMarker>
+                          Country of origin
+                        </Label>
+                        <TextInput
+                          id="case-country-of-origin"
+                          name={COUNTRY_OF_ORIGIN_FIELD}
+                          type="text"
+                          required
+                        />
+                      </div>
                     ) : null}
                   </div>
-                </section>
-                <h4>Optional fields</h4>
+                </Fieldset>
+                <h4 className="font-sans-xs margin-top-1 margin-bottom-0">Optional fields</h4>
                 <div className="upload-form-grid">
                   {OPTIONAL_CASE_FIELDS.map(([fieldName, label]) => (
-                    <label key={fieldName}>
-                      {label}
-                      <input name={fieldName} />
-                    </label>
+                    <div key={fieldName}>
+                      <Label htmlFor={`case-${fieldName}`} hint="(optional)">
+                        {label}
+                      </Label>
+                      <TextInput id={`case-${fieldName}`} name={fieldName} type="text" />
+                    </div>
                   ))}
                 </div>
-                <button type="submit" disabled={submitting !== null}>
-                  <ImageUp size={16} />
+                <Button type="submit" disabled={submitting !== null} className="upload-submit">
+                  <Icon.FileUpload aria-hidden size={3} />
                   {submitting === "case" ? "Uploading..." : "Upload case"}
-                </button>
+                </Button>
                 {submitting === "case" && !caseProcessing ? (
                   <UploadScanCard
                     detail="Preparing automatic verification"
@@ -373,26 +401,33 @@ export default function UploadPanel({
             ) : (
               <form className="upload-form" onSubmit={submitBatch}>
                 <div className="upload-form-heading">
-                  <h3>Batch upload</h3>
+                  <h3 className="font-sans-md margin-0">Batch upload</h3>
                   <a
-                    className="upload-template-link"
+                    className="usa-button usa-button--secondary upload-template-link"
                     href="/batch-upload-template.csv"
                     download="batch-upload-template.csv"
                   >
-                    <FileText size={14} />
+                    <Icon.FileDownload aria-hidden size={3} />
                     Download manifest template
                   </a>
                 </div>
                 <div className="upload-file-grid">
-                  <label className="upload-file-box">
-                    <FileText size={18} />
+                  <label className="upload-file-box" htmlFor="batch-manifest">
+                    <Icon.AttachFile aria-hidden size={4} />
                     <span>CSV manifest</span>
-                    <input name="manifest" type="file" accept=".csv,text/csv" required />
+                    <input
+                      id="batch-manifest"
+                      name="manifest"
+                      type="file"
+                      accept=".csv,text/csv"
+                      required
+                    />
                   </label>
-                  <label className="upload-file-box">
-                    <Images size={18} />
+                  <label className="upload-file-box" htmlFor="batch-images">
+                    <Icon.Image aria-hidden size={4} />
                     <span>Label image files</span>
                     <input
+                      id="batch-images"
                       name="images"
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -401,10 +436,10 @@ export default function UploadPanel({
                     />
                   </label>
                 </div>
-                <button type="submit" disabled={submitting !== null}>
-                  <ImageUp size={16} />
+                <Button type="submit" disabled={submitting !== null} className="upload-submit">
+                  <Icon.FileUpload aria-hidden size={3} />
                   {submitting === "batch" ? "Uploading..." : "Upload batch"}
-                </button>
+                </Button>
                 {submitting === "batch" && !batchUpload ? (
                   <UploadScanCard
                     detail="Checking manifest rows and selected images"
@@ -422,7 +457,6 @@ export default function UploadPanel({
             )}
           </div>
         </div>
-      </div>
     </section>
   );
 }
@@ -446,16 +480,20 @@ function CaseImageUploadField({
   onChange,
   required,
 }: CaseImageUploadFieldProps) {
+  const inputId = `case-image-${imageKey}`;
   return (
     <div className="upload-image-field">
       <div className="upload-image-field__header">
-        <span>{label}</span>
-        <small>{required ? "Required" : "Optional"}</small>
+        <Label htmlFor={inputId} className="margin-top-0" requiredMarker={required}>
+          {label}
+        </Label>
+        <span className="usa-hint">{required ? "Required" : "Optional"}</span>
       </div>
-      <label className="image-action-button">
-        <ImageUp size={15} />
+      <label className="image-action-button" htmlFor={inputId}>
+        <Icon.FileUpload aria-hidden size={3} />
         Add image
         <input
+          id={inputId}
           name={name}
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -508,7 +546,7 @@ function CaseProcessingSummaryCard({ summary }: { summary: CaseProcessingSummary
 
   return (
     <div
-      className="upload-processing-summary"
+      className="status-callout upload-processing-summary"
       data-scanning={summary.state === "processing" ? "true" : undefined}
       data-tone={tone}
     >
@@ -548,7 +586,7 @@ function BatchUploadSummaryCard({
   }
 
   return (
-    <div className="upload-processing-summary" data-tone={isComplete ? "pass" : "pending"}>
+    <div className="status-callout upload-processing-summary" data-tone={isComplete ? "pass" : "pending"}>
       <div>
         <span>{isComplete ? "Batch complete" : "Batch queued"}</span>
         <strong>{summary.totalCount} cases</strong>
@@ -590,9 +628,9 @@ function BatchUploadSummaryCard({
           : "is queued for automatic verification. Live progress updates in the Batches panel below."}
       </p>
       {isComplete && onReviewBatch ? (
-        <button className="batch-review-button" type="button" onClick={onReviewBatch}>
+        <Button className="batch-review-button" type="button" onClick={onReviewBatch}>
           Go to review
-        </button>
+        </Button>
       ) : null}
       {hasImportDetails ? (
         <BatchDetailPanel
@@ -604,102 +642,6 @@ function BatchUploadSummaryCard({
       ) : null}
     </div>
   );
-}
-
-function BatchMetricButton({
-  count,
-  isOpen,
-  label,
-  onClick,
-}: {
-  count: number;
-  isOpen: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  const disabled = count === 0;
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        {disabled ? (
-          <span>{count}</span>
-        ) : (
-          <button
-            aria-label={`${label}: ${count}`}
-            aria-expanded={isOpen}
-            className="batch-metric-button"
-            onClick={onClick}
-            type="button"
-          >
-            {count}
-          </button>
-        )}
-      </dd>
-    </div>
-  );
-}
-
-function BatchDetailPanel({
-  ignoredImages,
-  inferredBackImages,
-  openDetail,
-  rejectedRows,
-}: {
-  ignoredImages: string[];
-  inferredBackImages: BatchImportSummary["inferred_back_images"];
-  openDetail: BatchDetailKey | null;
-  rejectedRows: BatchImportSummary["rejected_rows"];
-}) {
-  if (openDetail === "ignored") {
-    return (
-      <section className="batch-detail-panel" aria-label="Ignored image files">
-        <h4>Ignored files</h4>
-        <ul>
-          {ignoredImages.map((filename) => (
-            <li key={filename}>{filename}</li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  if (openDetail === "rejected") {
-    return (
-      <section className="batch-detail-panel" aria-label="Rejected manifest rows">
-        <h4>Rejected rows</h4>
-        <ul>
-          {rejectedRows.map((item) => (
-            <li key={`${item.row_number}-${item.filename}-${item.reason}`}>
-              <strong>
-                Row {item.row_number}
-                {item.filename ? ` - ${item.filename}` : ""}
-              </strong>
-              <span>{item.reason}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  if (openDetail === "rear") {
-    return (
-      <section className="batch-detail-panel" aria-label="Attached rear labels">
-        <h4>Attached rear labels</h4>
-        <ul>
-          {inferredBackImages.map((item) => (
-            <li key={`${item.filename}-${item.back_filename}`}>
-              <strong>{item.filename}</strong>
-              <span>{item.back_filename}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  return null;
 }
 
 function batchUploadMessage(
@@ -731,11 +673,6 @@ function totalProviderLatencyMs(detail: CaseDetailResponse): number {
     const latency = usage.latency_ms;
     return total + (typeof latency === "number" ? latency : 0);
   }, 0);
-}
-
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
-  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
 }
 
 function buildCaseFormData(form: HTMLFormElement): FormData {

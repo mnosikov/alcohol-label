@@ -1,4 +1,4 @@
-import { Check, RefreshCw, X } from "lucide-react";
+import { Alert, Button, ButtonGroup, Label, Tag, Textarea } from "@trussworks/react-uswds";
 import { Fragment, useEffect, useState } from "react";
 import {
   fetchCase,
@@ -163,30 +163,34 @@ export default function CaseDetail({
 
   return (
     <section className="detail-pane">
-      <header className="detail-header">
+      <header className="detail-header display-flex flex-justify flex-align-start flex-wrap">
         <div>
-          <h2>{detail.application_fields.brand_name}</h2>
-          <p>
+          <h2 className="font-sans-lg margin-top-0 margin-bottom-05">
+            {detail.application_fields.brand_name}
+          </h2>
+          <p className="margin-top-0 font-sans-xs text-base">
             {caseDisplayIdentifier(detail)} · {detail.application_fields.class_type}
           </p>
         </div>
-        <div className="header-actions">
-          <span className="status-badge" data-tone={statusTone(displayedStatus)}>
+        <div className="header-actions display-flex flex-align-center">
+          <Tag className={`tag-compact font-sans-3xs verdict-${statusTone(displayedStatus)} margin-right-1`}>
             {formatTopBadge(displayedStatus)}
-          </span>
-          <button
-            className="case-reprocess-button"
-            disabled={isVerificationActive(detail.status)}
-            title="Run automatic verification again"
+          </Tag>
+          <Button
             type="button"
-            onClick={reprocess}
+            outline
+            disabled={isVerificationActive(detail.status)}
+            onClick={() => void reprocess()}
           >
-            <RefreshCw size={16} />
-            <span>Reprocess</span>
-          </button>
+            Reprocess
+          </Button>
         </div>
       </header>
-      {uploadNotice ? <div className="review-notice">{uploadNotice}</div> : null}
+      {uploadNotice ? (
+        <Alert type="info" slim headingLevel="h3" className="margin-bottom-2">
+          {uploadNotice}
+        </Alert>
+      ) : null}
       <div className="detail-grid">
         <div className="review-media-stack">
           <LabelImageViewer
@@ -196,94 +200,42 @@ export default function CaseDetail({
             replaceDisabled={detail.status === "processing"}
             scanning={isVerificationActive(detail.status)}
           />
-          {imageReplaceError ? <p className="inline-error">{imageReplaceError}</p> : null}
-          <section className="review-side-panel">
-            <h3>Verification Trail</h3>
-            {modelProcessingMs > 0 ? <p className="verification-model-time">Model {formatDuration(modelProcessingMs)}</p> : null}
-            <ol className="tier-list">
+          {imageReplaceError ? (
+            <Alert type="error" slim headingLevel="h3" className="margin-top-1">
+              {imageReplaceError}
+            </Alert>
+          ) : null}
+          <section className="verification-trail margin-top-2">
+            <h3 className="font-sans-md margin-top-0">Verification Trail</h3>
+            {modelProcessingMs > 0 ? (
+              <p className="verification-model-time font-sans-xs">
+                Model {formatDuration(modelProcessingMs)}
+              </p>
+            ) : null}
+            <ol className="usa-list font-sans-xs">
               {detail.tier_events.length === 0 ? (
                 <li>No verification layers have run yet.</li>
               ) : (
                 detail.tier_events.map((event) => (
                   <li key={event.id}>
-                    <strong className="tier-list__layer">{formatLabel(event.layer)}</strong>
-                    <span
-                      className="status-badge status-badge--compact tier-list__decision"
-                      data-tone={statusTone(event.decision)}
-                    >
+                    <strong>{formatLabel(event.layer)}</strong>{" "}
+                    <Tag className={`tag-compact font-sans-3xs verdict-${statusTone(event.decision)}`}>
                       {formatLabel(event.decision)}
+                    </Tag>{" "}
+                    <span className="text-base font-sans-3xs">
+                      {formatConfidence(event.confidence)}
                     </span>
-                    <span className="tier-list__confidence">{formatConfidence(event.confidence)}</span>
-                    <p className="tier-list__rationale">{event.rationale}</p>
+                    <p className="margin-top-05 margin-bottom-1">{event.rationale}</p>
                   </li>
                 ))
               )}
             </ol>
-            <form className="decision-form" onSubmit={(event) => event.preventDefault()}>
-              <div className="decision-command-row">
-                <textarea
-                  id="decision-note"
-                  name="decision-note"
-                  className="decision-note-input"
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder="Decision note"
-                  aria-label="Decision note"
-                  disabled={isSubmittingDecision}
-                  rows={3}
-                />
-                <div className="decision-bar" aria-label="Review decision actions">
-                  <button
-                    type="button"
-                    data-action="approve"
-                    disabled={isSubmittingDecision}
-                    onClick={() => decide("approved")}
-                  >
-                    <Check size={16} />
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    data-action="reject"
-                    disabled={isSubmittingDecision}
-                    onClick={() => decide("rejected")}
-                  >
-                    <X size={16} />
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    data-action="override"
-                    disabled={isSubmittingDecision}
-                    onClick={() => decide("override_approved")}
-                  >
-                    <RefreshCw size={16} />
-                    Override
-                  </button>
-                </div>
-              </div>
-              {shouldShowReviewerToken ? (
-                <div className="review-auth-row">
-                  <input
-                    id="reviewer-token"
-                    name="reviewer-token"
-                    type="password"
-                    autoComplete="off"
-                    value={reviewerToken}
-                    onChange={(event) => setReviewerToken(event.target.value)}
-                    placeholder="Reviewer token"
-                    aria-label="Reviewer token"
-                  />
-                </div>
-              ) : null}
-              {decisionError ? <p className="inline-error">{decisionError}</p> : null}
-            </form>
           </section>
         </div>
-        <section className="evidence-panel">
+        <section className="review-side-panel">
           <div className="application-fields">
-            <h3>Application</h3>
-            <dl>
+            <h3 className="font-sans-md margin-top-0">Application</h3>
+            <dl className="font-sans-sm">
               {applicationRows.map((row) => (
                 <Fragment key={row.fieldName}>
                   <dt>{row.label}</dt>
@@ -292,21 +244,73 @@ export default function CaseDetail({
               ))}
               <dt>Status</dt>
               <dd>
-                <span className="status-badge status-badge--compact" data-tone={statusTone(detail.status)}>
+                <Tag className={`tag-compact font-sans-3xs verdict-${statusTone(detail.status)}`}>
                   {formatLabel(detail.status)}
-                </span>
+                </Tag>
               </dd>
             </dl>
           </div>
-          <h3>Field Evidence</h3>
-          <FieldResultTable rows={detail.field_results} />
+          <form className="decision-form" onSubmit={(event) => event.preventDefault()}>
+            <Label htmlFor="decision-note">Decision note</Label>
+            <Textarea
+              id="decision-note"
+              name="decision-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              disabled={isSubmittingDecision}
+              rows={3}
+            />
+            {shouldShowReviewerToken ? (
+              <>
+                <Label htmlFor="reviewer-token">Reviewer token</Label>
+                <input
+                  className="usa-input"
+                  id="reviewer-token"
+                  name="reviewer-token"
+                  type="password"
+                  autoComplete="off"
+                  value={reviewerToken}
+                  onChange={(event) => setReviewerToken(event.target.value)}
+                />
+              </>
+            ) : null}
+            {decisionError ? (
+              <Alert type="error" slim headingLevel="h4" className="margin-y-1">
+                {decisionError}
+              </Alert>
+            ) : null}
+            <ButtonGroup className="margin-top-2">
+              <Button
+                type="button"
+                disabled={isSubmittingDecision}
+                onClick={() => void decide("approved")}
+              >
+                Approve
+              </Button>
+              <Button
+                type="button"
+                secondary
+                disabled={isSubmittingDecision}
+                onClick={() => void decide("rejected")}
+              >
+                Reject
+              </Button>
+              <Button
+                type="button"
+                outline
+                disabled={isSubmittingDecision}
+                onClick={() => void decide("override_approved")}
+              >
+                Override
+              </Button>
+            </ButtonGroup>
+          </form>
           <section className="case-activity">
-            <details>
-              <summary>
-                <span>Activity</span>
-                <strong>{detail.audit_events.length}</strong>
+            <details open>
+              <summary className="font-sans-sm">
+                <span>Activity</span> <strong>{detail.audit_events.length}</strong>
               </summary>
-              <div className="case-activity-list">
+              <div className="case-activity-list font-sans-xs">
                 {detail.audit_events.length === 0 ? (
                   <p>No activity recorded yet.</p>
                 ) : (
@@ -323,6 +327,10 @@ export default function CaseDetail({
           </section>
         </section>
       </div>
+      <section className="field-evidence-section margin-top-3">
+        <h3 className="font-sans-md margin-top-0">Field Evidence</h3>
+        <FieldResultTable rows={detail.field_results} />
+      </section>
     </section>
   );
 }
