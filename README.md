@@ -11,16 +11,16 @@ Alcohol Label Verifier is a production-shaped prototype for TTB-style label revi
 - Runs a four-layer verification path: deterministic rules, local OCR, optional vision provider, and human review.
 - Persists field-level evidence, provider usage, tier events, human decisions, and audit events.
 - Serves an operational React review console, not a marketing landing page.
-- Deploys toward Azure App Service + Azure SQL (free sandbox: F1 API + local worker). See [docs/azure-free-sandbox.md](docs/azure-free-sandbox.md). Legacy VPS/Traefik path is archived under [docs/archive/vps/](docs/archive/vps/).
+- Deploys toward Azure App Service + Azure SQL (free sandbox: F1 API + local worker). See [docs/azure-free-sandbox.md](docs/azure-free-sandbox.md). Parallel exploratory AWS free sandbox (RDS Postgres + Elastic Beanstalk): [docs/aws-free-sandbox.md](docs/aws-free-sandbox.md). Legacy VPS/Traefik path is archived under [docs/archive/vps/](docs/archive/vps/).
 
 ## Repository Layout
 
 ```text
 backend/      FastAPI API, worker, pipeline, evals, and backend tests
 frontend/     React reviewer console
-scripts/      Azure + legacy VPS deploy/smoke scripts
-docs/         Walkthrough, architecture, Azure sandbox checklist, archived VPS notes
-.github/      GitHub Actions CI and Azure/VPS deploy workflows
+scripts/      Azure + AWS + legacy VPS deploy/smoke scripts
+docs/         Walkthrough, architecture, Azure/AWS sandbox checklists, archived VPS notes
+.github/      GitHub Actions CI and Azure/AWS/VPS deploy workflows
 ```
 
 Start with [docs/reviewer-walkthrough.md](docs/reviewer-walkthrough.md) for the live demo path,
@@ -214,6 +214,19 @@ App Service must set at least `DATABASE_URL`, Google OAuth vars, `SESSION_SECRET
 `OAUTH_REDIRECT_BASE_URL=https://<app>.azurewebsites.net`, `PUBLIC_REVIEW_ENABLED=false`,
 `UPLOAD_DIR`, and `WORKER_TOKEN`. Local worker uses the same `DATABASE_URL` plus
 `WORKER_API_BASE_URL` / `WORKER_TOKEN` to fetch images.
+
+**Parallel exploratory AWS free sandbox** (branch `aws`): RDS PostgreSQL + Elastic Beanstalk
+single-instance Docker + local worker. Checklist: [docs/aws-free-sandbox.md](docs/aws-free-sandbox.md).
+
+```bash
+export AWS_REGION=us-east-1 AWS_ACCOUNT_ID=... EB_APP_NAME=label-sandbox EB_ENV_NAME=label-sandbox-env ECR_REPO=alcohol-label-verifier
+bash scripts/deploy-aws-eb.sh
+BASE_URL=http://<eb-cname> bash scripts/smoke-aws.sh
+```
+
+GitHub Actions: **Actions > Deploy AWS Elastic Beanstalk > Run workflow** (environment
+`aws-sandbox`). Set `AWS_ROLE_TO_ASSUME` and vars `AWS_REGION`, `AWS_ACCOUNT_ID`, `EB_APP_NAME`,
+`EB_ENV_NAME`, `ECR_REPO`.
 
 **Legacy VPS** (`label.af5.org` / Dokploy) is archived — see
 [docs/archive/vps/](docs/archive/vps/). Emergency scripts:

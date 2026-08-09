@@ -245,7 +245,7 @@ Progress: check boxes here as units complete.
   - [x] Free: health + OAuth on azurewebsites.net; upload/decision with local worker
   - [ ] Paid path: dual-role smoke when upgraded
 - [x] **Depends on:** U7
-- [x] **Notes:** Worker image fetch via `WORKER_API_BASE_URL` + `WORKER_TOKEN`; `scripts/deploy-azure-appservice.sh` + `.github/workflows/deploy-azure.yml`; `docs/azure-free-sandbox.md`. U8c still deferred.
+- [x] **Notes:** Worker image fetch via `WORKER_API_BASE_URL` + `WORKER_TOKEN`; `scripts/deploy-azure-appservice.sh` + `.github/workflows/deploy-azure.yml`; `docs/azure-free-sandbox.md`. U8c still deferred. Parallel exploratory AWS free sandbox (branch `aws`): RDS Postgres + EB single-instance Docker — see `docs/aws-free-sandbox.md`.
 
 ### U9. Cutover + cleanup
 

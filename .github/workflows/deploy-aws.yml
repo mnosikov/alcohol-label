@@ -1,0 +1,62 @@
+name: Deploy AWS Elastic Beanstalk
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag (default: github.sha short)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build and deploy API container
+    runs-on: ubuntu-latest
+    environment:
+      name: aws-sandbox
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      EB_APP_NAME: ${{ vars.EB_APP_NAME }}
+      EB_ENV_NAME: ${{ vars.EB_ENV_NAME }}
+      ECR_REPO: ${{ vars.ECR_REPO || 'alcohol-label-verifier' }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Validate configuration
+        run: |
+          missing=0
+          for var in AWS_REGION AWS_ACCOUNT_ID EB_APP_NAME EB_ENV_NAME ECR_REPO; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Set $var as a GitHub Actions variable on environment aws-sandbox"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Build and deploy
+        run: |
+          export IMAGE_TAG="${IMAGE_TAG:0:12}"
+          bash scripts/deploy-aws-eb.sh
+
+      - name: Smoke
+        run: |
+          CNAME="$(aws elasticbeanstalk describe-environments \
+            --application-name "$EB_APP_NAME" \
+            --environment-names "$EB_ENV_NAME" \
+            --region "$AWS_REGION" \
+            --query 'Environments[0].CNAME' \
+            --output text)"
+          BASE_URL="http://${CNAME}" bash scripts/smoke-aws.sh
